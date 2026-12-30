@@ -87,7 +87,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository_owner }}/SideStore
         run: |
-          id=$(gh run list -R "$REPO" -w build.yml -b signin-fixes -s success -L 1 --json databaseId --jq '.[0].databaseId')
+          id=$(gh run list -R "$REPO" -w build.yml -b signin-fixes -e workflow_dispatch -s success -L 1 --json databaseId --jq '.[0].databaseId')
           test -n "$id"
           gh run download "$id" -R "$REPO" -p 'SideStore-*.ipa' -D sidestore
           mv sidestore/*/SideStore.ipa SideStore.ipa
