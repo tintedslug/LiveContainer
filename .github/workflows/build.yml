@@ -66,6 +66,31 @@ jobs:
         with:
           name: ${{ env.archive_path }}.xcarchive.tar
           path: ${{ env.archive_path }}.xcarchive.tar
+  # Separate, so it can run again with a newer SideStore without compiling LiveContainer again.
+  package:
+    name: Package with SideStore
+    runs-on: xcode-27
+    needs: [build]
+    env:
+      scheme: ${{ needs.build.outputs.scheme }}
+      archive_path: ${{ needs.build.outputs.archive_path }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Download LiveContainer
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ env.archive_path }}.xcarchive.tar
+      - run: tar -xf "$archive_path.xcarchive.tar"
+      - name: Download the patched SideStore
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository_owner }}/SideStore
+        run: |
+          id=$(gh run list -R "$REPO" -w build.yml -b signin-fixes -s success -L 1 --json databaseId --jq '.[0].databaseId')
+          test -n "$id"
+          gh run download "$id" -R "$REPO" -p 'SideStore-*.ipa' -D sidestore
+          mv sidestore/*/SideStore.ipa SideStore.ipa
       - name: Create IPA
         run: |
           sh .github/build_github.sh
@@ -88,7 +113,7 @@ jobs:
       contents: write
     if: inputs.release__nightly || github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
-    needs: [build]
+    needs: [build, package]
     concurrency:
       group: release__nightly
       cancel-in-progress: true
