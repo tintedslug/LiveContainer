@@ -1,0 +1,45 @@
+name: Package with SideStore
+
+# Puts the patched SideStore into the official LiveContainer build of the same commit, without compiling LiveContainer.
+on:
+  push:
+    branches: [signin-fixes]
+    paths: [.github/workflows/package.yml, .github/build_github.sh]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      scheme: LiveContainer
+      archive_path: archive
+      LC_RUN: "52474509204"
+      LC_COMMIT: 527ea7e
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Download the official LiveContainer build
+        run: |
+          sha=$(gh api "repos/LiveContainer/LiveContainer/actions/runs/$LC_RUN" --jq .head_sha)
+          [[ "$sha" == "$LC_COMMIT"* ]]
+          gh run download "$LC_RUN" -R LiveContainer/LiveContainer -n archive.xcarchive.tar
+          tar -xf archive.xcarchive.tar
+      - name: Download the patched SideStore
+        run: |
+          repo="$GITHUB_REPOSITORY_OWNER/SideStore"
+          id=$(gh run list -R "$repo" -w build.yml -b signin-fixes -e workflow_dispatch -s success -L 1 --json databaseId --jq '.[0].databaseId')
+          test -n "$id"
+          gh run download "$id" -R "$repo" -p 'SideStore-*.ipa' -D sidestore
+          mv sidestore/*/SideStore.ipa SideStore.ipa
+      - run: sh .github/build_github.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: LiveContainer+SideStore.ipa
+          path: LiveContainer+SideStore.ipa
+          if-no-files-found: error
